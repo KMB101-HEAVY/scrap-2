@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS 787 Glass Cockpit (ND + EICAS screens, altimeter, customization panel)
 // @namespace    geofs-787-native-screens
-// @version      4.2.0
+// @version      4.3.0
 // @description  787 glass cockpit with MCP-compatible simulated flight-director bars, heading strip, route cues and editable flight information, plus ND/EICAS and cockpit customization.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -68,11 +68,11 @@
     force: false, fontName: '', boosted: false, haloOn: false, glowN: 0,
     navCount: 0, navPath: '', painted: 0, pfdMode: 'replace', pfdAspect: 1.0,
     pfdRoute: true, pfdWpt: true,
-    flightNo: '', squawk: '', registration: '', departure: '', etaZulu: ''
+    flightNo: '', squawk: '', selcal: '', registration: '', departure: '', etaZulu: '', v1: '', vr: '', v2: ''
   };
   const PERSIST = ['range', 'auto', 'ndMode', 'showArpt', 'showSta', 'showWpt', 'lineMul', 'tw', 'fuelUnit', 'inset', 'aspect',
                    'glow', 'glowI', 'glowColor', 'halo', 'dim', 'dimNight', 'legends', 'sens', 'cut', 'thick', 'zr', 'zd', 'pfdMode', 'pfdAspect',
-                   'pfdRoute', 'pfdWpt', 'flightNo', 'squawk', 'registration', 'departure', 'etaZulu'];
+                   'pfdRoute', 'pfdWpt', 'flightNo', 'squawk', 'selcal', 'registration', 'departure', 'etaZulu', 'v1', 'vr', 'v2'];
   try {
     const sv = JSON.parse(localStorage.getItem(CFG.lookKey) || '{}') || {};
     PERSIST.forEach(k => { if (k in sv && typeof sv[k] === typeof S[k]) S[k] = sv[k]; });
@@ -1149,6 +1149,14 @@
       const dir = d.trend > 0 ? 1 : -1; g.beginPath(); g.moveTo(sR - 6 * u, ty); g.lineTo(sR - 14 * u, ty + dir * 12 * u); g.moveTo(sR - 6 * u, ty); g.lineTo(sR + 2 * u, ty + dir * 12 * u); g.stroke();
     }
     g.restore();
+    // Configurable V1 / VR / V2 reference markers.
+    [[S.v1, 'V1'], [S.vr, 'VR'], [S.v2, 'V2']].forEach(([raw, label]) => {
+      const value = Number(raw);
+      if (!isFinite(value) || value <= 0) return;
+      const yy = mid - (value - d.kias) * ppk;
+      if (yy < tY0 + 8 * u || yy > tY1 - 4 * u) return;
+      T(g, label + ' ' + Math.round(value), sL + 5 * u, yy - 3 * u, 15 * u, GRN, 'left', 700);
+    });
     g.strokeStyle = WHITE; g.lineWidth = 2.5 * u; g.strokeRect(sL, tY0, sR - sL, tH);
     const bh = LH * 0.07;
     g.fillStyle = '#000'; g.fillRect(sL, mid - bh / 2, sR - sL - 22 * u, bh); g.strokeRect(sL, mid - bh / 2, sR - sL - 22 * u, bh);
@@ -1193,7 +1201,10 @@
     g.fillStyle = WHITE; g.beginPath(); g.moveTo(bx, mid - 11 * u); g.lineTo(bx - 20 * u, mid); g.lineTo(bx, mid + 11 * u); g.closePath(); g.fill();
     g.fillStyle = '#000'; g.fillRect(aL, tY0 - LH * 0.06, aR - aL, LH * 0.054); g.strokeRect(aL, tY0 - LH * 0.06, aR - aL, LH * 0.054);
     T(g, isNaN(d.selAlt) ? '-----' : String(Math.round(d.selAlt)), aR - 10 * u, tY0 - LH * 0.06 + LH * 0.042, LH * 0.042, isNaN(d.selAlt) ? '#6a727a' : MAG, 'right', 700);
-    if (d.agl < 2500) T(g, 'RA ' + Math.round(d.agl), aL, tY1 + LH * 0.05, LH * 0.04, d.agl < 200 ? AMB : GRN, 'left', 600);
+    if (d.agl < 2500) {
+      g.fillStyle = '#000'; g.fillRect(aL, tY1 + LH * 0.025, LW * 0.105, LH * 0.045);
+      T(g, 'RA ' + Math.round(d.agl), aL + 5 * u, tY1 + LH * 0.058, LH * 0.032, WHITE, 'left', 700);
+    }
     T(g, 'STD', aR, tY1 + LH * 0.05, LH * 0.036, CYN, 'right', 600);
 
     // ---- VERTICAL SPEED
@@ -1668,7 +1679,9 @@
         '<div>' + chk('g7pfdroute', 'PFD flight-path cue') + chk('g7pfdwpt', 'PFD waypoints') + '</div>' +
         '<div class="g7n">Flight information shown in the grey PFD panel</div>' +
         '<div class="g7r">Flight no. <input type="text" id="g7flno" maxlength="18" style="width:145px"></div>' +
-        '<div class="g7r">Squawk <input type="text" id="g7squawk" maxlength="8" style="width:100px"></div>' +
+        '<div class="g7r">Squawk <input type="text" id="g7squawk" maxlength="4" style="width:100px"></div>' +
+        '<div class="g7r">SELCAL <input type="text" id="g7selcal" maxlength="6" style="width:100px"></div>' +
+        '<div class="g7r">V-speeds <span>V1 <input type="text" id="g7v1" maxlength="3" style="width:35px"> VR <input type="text" id="g7vr" maxlength="3" style="width:35px"> V2 <input type="text" id="g7v2" maxlength="3" style="width:35px"></span></div>' +
         '<div class="g7r">Registration <input type="text" id="g7reg" maxlength="18" style="width:145px"></div>' +
         '<div class="g7r">Departure <input type="text" id="g7dep" maxlength="12" style="width:100px"></div>' +
         '<div class="g7r">ETA Zulu <input type="text" id="g7eta" maxlength="8" placeholder="HH:MMZ" style="width:100px"></div>' +
@@ -1737,7 +1750,7 @@
     pq('#g7gc').value = S.glowColor; pq('#g7th').value = S.thick; pq('#g7cut').value = S.cut; pq('#g7leg').checked = S.legends; pq('#g7se').value = S.sens;
     pq('#g7zr').value = S.zr; pq('#g7zd').value = S.zd; pq('#g7force').checked = S.force; pq('#g7fu').textContent = S.fuelUnit.toUpperCase(); pq('#g7font').value = customFont; pq('#g7pfd').value = S.pfdMode; pq('#g7pasp').value = S.pfdAspect;
     pq('#g7pfdroute').checked = S.pfdRoute; pq('#g7pfdwpt').checked = S.pfdWpt;
-    pq('#g7flno').value = S.flightNo; pq('#g7squawk').value = S.squawk; pq('#g7reg').value = S.registration;
+    pq('#g7flno').value = S.flightNo; pq('#g7squawk').value = S.squawk; pq('#g7selcal').value = S.selcal; pq('#g7v1').value = S.v1; pq('#g7vr').value = S.vr; pq('#g7v2').value = S.v2; pq('#g7reg').value = S.registration;
     pq('#g7dep').value = S.departure; pq('#g7eta').value = S.etaZulu;
 
     // handlers
@@ -1756,7 +1769,11 @@
     on('#g7pfdroute', 'change', e => { S.pfdRoute = e.target.checked; saveS(); });
     on('#g7pfdwpt', 'change', e => { S.pfdWpt = e.target.checked; saveS(); });
     on('#g7flno', 'change', e => { S.flightNo = e.target.value.trim(); saveS(); });
-    on('#g7squawk', 'change', e => { S.squawk = e.target.value.trim(); saveS(); });
+    on('#g7squawk', 'change', e => { S.squawk = e.target.value.replace(/\D/g, '').slice(0,4); saveS(); });
+    on('#g7selcal', 'change', e => { S.selcal = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6); saveS(); });
+    on('#g7v1', 'change', e => { S.v1 = e.target.value.replace(/\D/g, '').slice(0,3); saveS(); });
+    on('#g7vr', 'change', e => { S.vr = e.target.value.replace(/\D/g, '').slice(0,3); saveS(); });
+    on('#g7v2', 'change', e => { S.v2 = e.target.value.replace(/\D/g, '').slice(0,3); saveS(); });
     on('#g7reg', 'change', e => { S.registration = e.target.value.trim(); saveS(); });
     on('#g7dep', 'change', e => { S.departure = e.target.value.trim().toUpperCase(); saveS(); });
     on('#g7eta', 'change', e => { S.etaZulu = e.target.value.trim().toUpperCase(); saveS(); });
