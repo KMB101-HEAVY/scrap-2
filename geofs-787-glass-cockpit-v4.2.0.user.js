@@ -1017,73 +1017,103 @@
   }
 
   function drawHeadingStrip(g, LW, LH, d, u, WHITE, MAG, CYN, GRN) {
-    const x0 = LW * 0.555, y0 = LH * 0.775, w = LW * 0.405, h = LH * 0.165;
-    const cx = x0 + w / 2, baseY = y0 + h * 0.58, pxPerDeg = w / 112;
+    const x0 = LW * 0.225, y0 = LH * 0.715, w = LW * 0.755, h = LH * 0.275;
+    const cx = x0 + w / 2, cy = y0 + h * 0.91, radius = h * 0.82;
+    const px = rel => cx + Math.sin(rel * D2R) * radius;
+    const py = rel => cy - Math.cos(rel * D2R) * radius;
     g.save();
     g.fillStyle = '#020304'; g.fillRect(x0, y0, w, h);
     g.strokeStyle = '#69737d'; g.lineWidth = 2 * u; g.strokeRect(x0, y0, w, h);
-    T(g, 'HEADING', x0 + 9 * u, y0 + 19 * u, 15 * u, '#aeb8c2', 'left', 600);
-    T(g, String(Math.round(d.hdg) % 360).padStart(3, '0') + '°', cx, y0 + 22 * u, 25 * u, CYN, 'center', 700);
+    T(g, 'HDG ' + String(Math.round(d.hdg) % 360).padStart(3, '0') + '°', cx, y0 + 24 * u, 23 * u, CYN, 'center', 700);
+    T(g, 'SEL HDG ' + (isFinite(d.selHdg) ? String(Math.round(d.selHdg) % 360).padStart(3, '0') : '---'), x0 + 12 * u, y0 + h - 7 * u, 17 * u, MAG, 'left', 700);
 
-    for (let rel = -50; rel <= 50; rel += 5) {
-      const x = cx + rel * pxPerDeg, major = rel % 10 === 0;
-      g.strokeStyle = WHITE; g.lineWidth = 2 * u;
-      g.beginPath(); g.moveTo(x, baseY); g.lineTo(x, baseY + (major ? 15 : 8) * u); g.stroke();
-      if (major) {
-        const hdg = (Math.round(d.hdg + rel) + 360) % 360;
-        T(g, String(hdg).padStart(3, '0'), x, baseY - 5 * u, 14 * u, WHITE, 'center', 600);
-      }
+    g.strokeStyle = WHITE; g.lineWidth = 2 * u; g.beginPath(); g.arc(cx, cy, radius, Math.PI, Math.PI * 2); g.stroke();
+    for (let rel = -90; rel <= 90; rel += 5) {
+      const major = rel % 10 === 0, x1 = px(rel), y1 = py(rel), x2 = cx + Math.sin(rel * D2R) * (radius - (major ? 15 : 8) * u), y2 = cy - Math.cos(rel * D2R) * (radius - (major ? 15 : 8) * u);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      if (major) T(g, String((Math.round(d.hdg + rel) + 360) % 360).padStart(3, '0'), cx + Math.sin(rel * D2R) * (radius - 34 * u), cy - Math.cos(rel * D2R) * (radius - 34 * u) + 5 * u, 13 * u, WHITE, 'center', 600);
     }
 
-    if (S.pfdRoute && NS.t > 0) {
-      const trackRel = angDiff(NS.trk, d.hdg);
-      if (Math.abs(trackRel) <= 52) {
-        const x = cx + trackRel * pxPerDeg;
-        g.fillStyle = GRN; g.beginPath();
-        g.moveTo(x, y0 + h - 4 * u); g.lineTo(x - 7 * u, y0 + h - 17 * u); g.lineTo(x + 7 * u, y0 + h - 17 * u); g.closePath(); g.fill();
-      }
+    // Selected-heading bug: black triangle with a white outline on the 180-degree arc.
+    if (isFinite(d.selHdg)) {
+      const rel = clamp(angDiff(d.selHdg, d.hdg), -90, 90), x = px(rel), y = py(rel);
+      g.fillStyle = '#000'; g.strokeStyle = WHITE; g.lineWidth = 2.5 * u;
+      g.beginPath(); g.moveTo(x, y + 3 * u); g.lineTo(x - 8 * u, y - 12 * u); g.lineTo(x + 8 * u, y - 12 * u); g.closePath(); g.fill(); g.stroke();
     }
 
-    if (S.pfdWpt && NS.t > 0 && NS.wps && NS.wps.length) {
+    // Track marker and flight-plan radials are relative to the aircraft's current heading.
+    const tr = angDiff(NS.trk, d.hdg);
+    if (Math.abs(tr) <= 90) {
+      const x = px(tr), y = py(tr);
+      g.strokeStyle = GRN; g.lineWidth = 3 * u; g.beginPath(); g.moveTo(x, y + 3 * u); g.lineTo(x - 8 * u, y - 12 * u); g.lineTo(x + 8 * u, y - 12 * u); g.closePath(); g.stroke();
+    }
+    if (S.pfdRoute && NS.wps && NS.wps.length) {
       for (let i = NS.leg; i < NS.wps.length; i++) {
-        const wp = NS.wps[i];
-        if (!wp || !isFinite(wp.lat) || !isFinite(wp.lon)) continue;
+        const wp = NS.wps[i]; if (!wp || !isFinite(wp.lat) || !isFinite(wp.lon)) continue;
         const rel = angDiff(brg(NS.lat, NS.lon, wp.lat, wp.lon), d.hdg);
-        if (Math.abs(rel) > 48) continue;
-        const x = cx + rel * pxPerDeg;
-        g.strokeStyle = i === NS.leg ? MAG : WHITE;
-        g.fillStyle = i === NS.leg ? MAG : '#020304';
-        g.lineWidth = 2 * u;
-        g.beginPath(); g.moveTo(x, baseY + 19 * u); g.lineTo(x + 6 * u, baseY + 25 * u);
-        g.lineTo(x, baseY + 31 * u); g.lineTo(x - 6 * u, baseY + 25 * u); g.closePath();
-        if (i === NS.leg) g.fill(); else g.stroke();
-        const ident = String(wp.ident || wp.id || wp.name || '');
-        if (ident && ident !== 'FIX') T(g, ident.slice(0, 7), x, y0 + h - 3 * u, 12 * u, i === NS.leg ? MAG : WHITE, 'center', 600);
+        if (Math.abs(rel) > 90) continue;
+        const x = px(rel), y = py(rel);
+        g.strokeStyle = i === NS.leg ? MAG : WHITE; g.lineWidth = 2 * u;
+        g.beginPath(); g.arc(x, y, i === NS.leg ? 6 * u : 4 * u, 0, Math.PI * 2); g.stroke();
       }
     }
-    g.strokeStyle = WHITE; g.lineWidth = 3 * u;
-    g.beginPath(); g.moveTo(cx, y0 + 27 * u); g.lineTo(cx, y0 + 37 * u); g.stroke();
+    // Own-aircraft position is fixed at the centre of the heading arc.
+    g.fillStyle = '#000'; g.strokeStyle = WHITE; g.lineWidth = 3 * u;
+    g.beginPath(); g.moveTo(cx, cy - 1 * u); g.lineTo(cx - 12 * u, cy + 24 * u); g.lineTo(cx + 12 * u, cy + 24 * u); g.closePath(); g.fill(); g.stroke();
+
+    const wp = NS.wps && NS.wps[NS.leg];
+    if (wp) {
+      const ident = String(wp.ident || wp.id || wp.name || 'WPT').slice(0, 8);
+      const dist = distNm(NS.lat, NS.lon, wp.lat, wp.lon);
+      const gs = Math.max(1, NS.gs), eta = new Date(Date.now() + dist / gs * 3600000);
+      const etaText = eta.getUTCHours().toString().padStart(2, '0') + ':' + eta.getUTCMinutes().toString().padStart(2, '0') + 'Z';
+      T(g, ident, x0 + w - 12 * u, y0 + 21 * u, 18 * u, MAG, 'right', 700);
+      T(g, etaText + '  ' + dist.toFixed(1) + 'NM', x0 + w - 12 * u, y0 + 42 * u, 15 * u, WHITE, 'right', 600);
+    }
     g.restore();
   }
-
-  function drawFlightInfo(g, LW, LH, u, WHITE) {
-    const x = LW * 0.045, y = LH * 0.775, w = LW * 0.475, h = LH * 0.165;
-    g.save();
-    g.fillStyle = '#7b838b'; g.fillRect(x, y, w, h);
-    g.strokeStyle = '#c2c8ce'; g.lineWidth = 2 * u; g.strokeRect(x, y, w, h);
-    const label = '#202830', value = '#080d12';
-    const field = (name, val, fx, fy, fw, size) => {
-      T(g, name, fx, fy, 11 * u, label, 'left', 700);
-      T(g, String(val || '---').slice(0, 18), fx, fy + 22 * u, size * u, value, 'left', 700);
-    };
-    field('FLIGHT', S.flightNo, x + 8 * u, y + 17 * u, w * 0.45, 17);
-    field('SQUAWK', S.squawk, x + w * 0.53, y + 17 * u, w * 0.4, 17);
-    field('REGISTRATION', S.registration, x + 8 * u, y + 54 * u, w * 0.29, 14);
-    field('DEPARTURE', S.departure, x + w * 0.37, y + 54 * u, w * 0.27, 14);
-    field('ETA ZULU', S.etaZulu, x + w * 0.69, y + 54 * u, w * 0.27, 14);
+  const engineClock = { running: false, startedAt: 0, carried: 0 };
+  function engineRunning() {
+    const v = V(), keys = Object.keys(v || {});
+    return keys.some(k => /(?:engine.*(?:rpm|n1|n2)|(?:n1|n2).*engine|engineRpm)/i.test(k) && num(v[k]) > 5);
+  }
+  function elapsedEngineTime() {
+    const on = engineRunning(), now = Date.now();
+    if (on && !engineClock.running) { engineClock.running = true; engineClock.startedAt = now; }
+    if (!on && engineClock.running) { engineClock.carried = 0; engineClock.running = false; engineClock.startedAt = 0; }
+    return engineClock.running ? Math.max(0, Math.floor((now - engineClock.startedAt) / 1000)) : engineClock.carried;
+  }
+  function drawFlightInfo(g, LW, LH, u) {
+    const x = LW * 0.012, y = LH * 0.055, w = LW * 0.195, h = LH * 0.56;
+    g.save(); g.fillStyle = '#05080b'; g.fillRect(x, y, w, h); g.strokeStyle = '#66717b'; g.lineWidth = 2 * u; g.strokeRect(x, y, w, h);
+    const blue = '#33dfff', white = '#f4f7fa';
+    const rows = [
+      ['FLT', S.flightNo || '---'], ['MIC', 'FLT'], ['XPDR', String(S.squawk || '----').slice(0,4)],
+      ['SELCAL', S.selcal || '------'], ['REG', String(S.registration || '---').slice(0,13)]
+    ];
+    rows.forEach((r, i) => {
+      const yy = y + (26 + i * 48) * u;
+      T(g, r[0], x + 10 * u, yy, 17 * u, blue, 'left', 700);
+      T(g, r[1], x + 80 * u, yy, 18 * u, white, 'left', 600);
+    });
+    const aoa = num(V().angleOfAttack, num(V().aoa, num(V().alpha, NaN)));
+    if (isFinite(aoa)) {
+      const gy = y + h - 62 * u, gx = x + w * 0.5;
+      T(g, 'AOA', gx, gy - 19 * u, 15 * u, blue, 'center', 700);
+      g.strokeStyle = white; g.lineWidth = 2 * u; g.beginPath(); g.moveTo(gx - 34 * u, gy); g.lineTo(gx + 34 * u, gy); g.stroke();
+      const p = gx + clamp(aoa, -15, 15) / 15 * 30 * u;
+      g.fillStyle = '#000'; g.strokeStyle = '#ffe34d'; g.beginPath(); g.arc(p, gy, 6 * u, 0, Math.PI * 2); g.fill(); g.stroke();
+      T(g, aoa.toFixed(1) + '°', gx, gy + 24 * u, 15 * u, white, 'center', 600);
+    }
+    const stripY = LH * 0.625, stripH = LH * 0.075;
+    g.fillStyle = '#05080b'; g.fillRect(x, stripY, w, stripH); g.strokeStyle = '#66717b'; g.strokeRect(x, stripY, w, stripH);
+    const now = new Date(), utc = now.getUTCHours().toString().padStart(2,'0') + ':' + now.getUTCMinutes().toString().padStart(2,'0') + ':' + now.getUTCSeconds().toString().padStart(2,'0') + 'Z';
+    const date = now.getUTCDate().toString().padStart(2,'0') + ' ' + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][now.getUTCMonth()] + ' ' + String(now.getUTCFullYear()).slice(-2);
+    const sec = elapsedEngineTime(), elapsed = [Math.floor(sec/3600), Math.floor(sec%3600/60), sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+    T(g, 'UTC ' + utc, x + 7*u, stripY + 22*u, 14*u, blue, 'left', 700);
+    T(g, date + '   ELAPSED ' + elapsed, x + 7*u, stripY + 48*u, 13*u, white, 'left', 600);
     g.restore();
   }
-
   function drawPFD(g, LW, LH) {
     try { updateNS(); } catch (e) {}
     const d = pfdData(), u = LH / 1000, cx = LW * 0.475, cy = LH * 0.37, ppd = LH * 0.0108;
@@ -1098,7 +1128,7 @@
     const panelBg = 'rgba(6,10,16,.30)';
 
     // ---- SPEED TAPE
-    const sL = LW * 0.095, sR = LW * 0.275, win = 80, ppk = tH / win;
+    const sL = LW * 0.265, sR = LW * 0.405, win = 80, ppk = tH / win;
     g.fillStyle = panelBg; g.fillRect(sL, tY0, sR - sL, tH);
     g.save(); g.beginPath(); g.rect(sL, tY0, sR - sL, tH); g.clip();
     for (let v = Math.floor((d.kias - win / 2) / 10) * 10; v <= d.kias + win / 2 + 10; v += 10) {
@@ -1132,7 +1162,7 @@
     if (d.mach >= 0.4) T(g, 'M ' + d.mach.toFixed(3).replace(/^0/, ''), sR, tY1 + LH * 0.135, LH * 0.036, WHITE, 'right', 600);
 
     // ---- ALTITUDE TAPE
-    const aL = LW * 0.665, aR = LW * 0.845, awin = 500, appf = tH / awin;
+    const aL = LW * 0.695, aR = LW * 0.835, awin = 500, appf = tH / awin;
     g.fillStyle = panelBg; g.fillRect(aL, tY0, aR - aL, tH);
     g.save(); g.beginPath(); g.rect(aL, tY0, aR - aL, tH); g.clip();
     for (let t = Math.floor((d.alt - awin / 2) / 20) * 20; t <= d.alt + awin / 2 + 20; t += 20) {
@@ -1167,7 +1197,7 @@
     T(g, 'STD', aR, tY1 + LH * 0.05, LH * 0.036, CYN, 'right', 600);
 
     // ---- VERTICAL SPEED
-    const vL = aR, vR = LW * 0.945, half = tH / 2 - 10 * u;
+    const vL = aR, vR = LW * 0.955, half = tH / 2 - 10 * u;
     g.fillStyle = panelBg; g.fillRect(vL, tY0 + tH * 0.08, vR - vL, tH * 0.84);
     g.strokeStyle = WHITE; g.lineWidth = 2.5 * u; g.strokeRect(vL, tY0 + tH * 0.08, vR - vL, tH * 0.84);
     const vpos = vs => {
@@ -1184,7 +1214,7 @@
     if (Math.abs(d.vs) >= 400) T(g, String(Math.round(Math.abs(d.vs) / 50) * 50), vR - 4 * u, clamp(vy + (d.vs > 0 ? -12 * u : 34 * u), tY0 + 30 * u, tY1 - 6 * u), 28 * u, Math.abs(d.vs) > 3000 ? AMB : WHITE, 'right', 600);
 
     // ---- lower instrument row: flight information + black heading strip
-    drawFlightInfo(g, LW, LH, u, WHITE);
+    drawFlightInfo(g, LW, LH, u);
     drawHeadingStrip(g, LW, LH, d, u, WHITE, MAG, CYN, GRN);
 
     // ---- FMA (autoflight mode annunciation)
