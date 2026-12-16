@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS 787 Glass Cockpit (ND + EICAS screens, altimeter, customization panel)
 // @namespace    geofs-787-native-screens
-// @version      4.1.0
-// @description  787 centre screens as real glass-panel parts: every screen shows a Boeing-style ND (left) and EICAS (right). The model's PFD is replaced by a 787-style PFD (or just the altimeter is patched). Full customization panel: glow, dim, halo, fonts, line weight, ND range/options, fuel unit, exclusion zones, screen fit/placement.
+// @version      4.2.0
+// @description  787 glass cockpit with MCP-compatible simulated flight-director bars, heading strip, route cues and editable flight information, plus ND/EICAS and cockpit customization.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
 // @match        https://*.geo-fs.com/*
