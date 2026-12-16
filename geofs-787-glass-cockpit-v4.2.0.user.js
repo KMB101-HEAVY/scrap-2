@@ -950,7 +950,7 @@
     }
     const on = !!ap.on;
     const fdSwitches = ['fd-L', 'fd-R'].map(id => document.getElementById(id)).filter(Boolean);
-    const fdEnabled = fdSwitches.some(el => !el.classList.contains('off'));
+    const fdEnabled = fdSwitches.length ? fdSwitches.some(el => !el.classList.contains('off')) : true;
     const lnav = pfdMcpButton('btn-lnav') || pfdMcpButton('btn-nav') || !!modes.lnav;
     const flch = pfdMcpButton('btn-flch') || pfdMcpButton('btn-lvlchg');
     const vnav = pfdMcpButton('btn-vnav') || !!modes.vnav;
@@ -1088,57 +1088,14 @@
     try { updateNS(); } catch (e) {}
     const d = pfdData(), u = LH / 1000, cx = LW * 0.475, cy = LH * 0.37, ppd = LH * 0.0108;
     const WHITE = '#f4f7fa', MAG = '#ff4fe0', GRN = '#2dff5e', CYN = '#33e6ff', AMB = '#ffb000';
-    const fr = state.flip.adiRoll, fp = state.flip.adiPitch;
-    g.fillStyle = '#000'; g.fillRect(0, 0, LW, LH);
-
-    // ---- attitude background (whole screen)
-    g.save();
-    g.translate(cx, cy); g.rotate(-d.roll * D2R * fr); g.translate(0, d.pitch * ppd * fp);
-    const B = 5000;
-    let gr = g.createLinearGradient(0, -900 * u, 0, 0); gr.addColorStop(0, '#0a4fb0'); gr.addColorStop(1, '#2f95f5');
-    g.fillStyle = gr; g.fillRect(-B, -B, 2 * B, B);
-    gr = g.createLinearGradient(0, 0, 0, 900 * u); gr.addColorStop(0, '#74501a'); gr.addColorStop(1, '#3b2509');
-    g.fillStyle = gr; g.fillRect(-B, 0, 2 * B, B);
-    g.strokeStyle = WHITE; g.lineWidth = 3 * u; g.beginPath(); g.moveTo(-B, 0); g.lineTo(B, 0); g.stroke();
-    g.restore();
-
-    // ---- pitch ladder (clipped to the middle window)
-    g.save();
-    g.beginPath(); g.rect(cx - LW * 0.17, LH * 0.09, LW * 0.34, LH * 0.50); g.clip();
-    g.translate(cx, cy); g.rotate(-d.roll * D2R * fr); g.translate(0, d.pitch * ppd * fp);
-    g.strokeStyle = WHITE; g.lineWidth = 3 * u;
-    for (let a = -30; a <= 30; a += 2.5) {
-      if (!a) continue;
-      const y = -a * ppd, big = a % 10 === 0, m5 = a % 5 === 0, hl = (big ? 0.075 : m5 ? 0.04 : 0.02) * LH;
-      g.beginPath(); g.moveTo(-hl, y); g.lineTo(hl, y); g.stroke();
-      if (big) { T(g, String(Math.abs(a)), -hl - 8 * u, y + 9 * u, 26 * u, WHITE, 'right'); T(g, String(Math.abs(a)), hl + 8 * u, y + 9 * u, 26 * u, WHITE, 'left'); }
-    }
-    g.restore();
-
-    // ---- MCP-compatible flight director command bars
+    // GeoFS has already rendered its native attitude indicator underneath this transparent overlay.
+    // Keep the native pitch ladder, horizon, bank scale, aircraft symbol and G/S-LOC cues intact.
     drawFlightDirector(g, LW, LH, d, u, cx, cy, MAG);
-
-    // ---- bank scale
-    const R = LH * 0.29;
-    g.save(); g.translate(cx, cy);
-    g.strokeStyle = WHITE; g.lineWidth = 3 * u;
-    g.beginPath(); g.arc(0, 0, R, -Math.PI / 2 - 60 * D2R, -Math.PI / 2 + 60 * D2R); g.stroke();
-    [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60].forEach(a => {
-      const ab = Math.abs(a), len = (ab === 0 || ab === 30 || ab === 60) ? 22 * u : (ab === 45 ? 16 * u : 12 * u), t = a * D2R;
-      g.beginPath(); g.moveTo(Math.sin(t) * R, -Math.cos(t) * R); g.lineTo(Math.sin(t) * (R + len), -Math.cos(t) * (R + len)); g.stroke();
-    });
-    g.save(); g.rotate(-d.roll * D2R * fr);
-    g.fillStyle = WHITE; g.beginPath(); g.moveTo(0, -R + 3 * u); g.lineTo(-12 * u, -R + 27 * u); g.lineTo(12 * u, -R + 27 * u); g.closePath(); g.fill();
-    g.restore(); g.restore();
-
-    // ---- aircraft reference symbol
-    g.fillStyle = '#ffe600'; g.strokeStyle = '#000'; g.lineWidth = 2 * u;
-    [cx - LW * 0.16, cx + LW * 0.075].forEach(x => { g.beginPath(); g.rect(x, cy - 5 * u, LW * 0.085, 10 * u); g.fill(); g.stroke(); });
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 110 * u, cy + 48 * u); g.lineTo(cx, cy + 34 * u); g.lineTo(cx + 110 * u, cy + 48 * u); g.closePath(); g.fill(); g.stroke();
+    T(g, 'FLT DIR', cx, LH * 0.115, LH * 0.032, GRN, 'center', 700);
 
     // ---- common tape geometry
     const tY0 = LH * 0.15, tY1 = LH * 0.60, tH = tY1 - tY0, mid = (tY0 + tY1) / 2;
-    const panelBg = 'rgba(6,10,16,.62)';
+    const panelBg = 'rgba(6,10,16,.30)';
 
     // ---- SPEED TAPE
     const sL = LW * 0.095, sR = LW * 0.275, win = 80, ppk = tH / win;
@@ -1279,8 +1236,8 @@
       if (orig.__g787) { hooked[rn] = true; n++; continue; }
       const wrapper = function (r) {
         const is = aircraftIs787();
-        if (is && S.pfdMode === 'replace') { try { if (paintPFD(r)) return; } catch (e) { if (!S.perr) { S.perr = 1; console.error('[G787] PFD failed', e); } } }
         const res = orig.apply(this, arguments);
+        if (is && S.pfdMode === 'replace') { try { paintPFD(r); } catch (e) { if (!S.perr) { S.perr = 1; console.error('[G787] PFD overlay failed', e); } } }
         if (is && S.pfdMode === 'altimeter') { try { paintAltimeter(r); } catch (e) {} }
         return res;
       };
